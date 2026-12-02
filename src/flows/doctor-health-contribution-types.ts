@@ -88,6 +88,7 @@ export type DoctorHealthFlowContext = {
   postConfigWriteRepairsCommitted?: boolean;
   sourceConfigValid: boolean;
   configPath: string;
+  readOriginalConfigBackupPath?: (writtenIncludePath?: string) => Promise<string | undefined>;
   /** Whether the selected state directory already existed before doctor startup work. */
   stateDirExistedAtStart?: boolean;
   env?: NodeJS.ProcessEnv;

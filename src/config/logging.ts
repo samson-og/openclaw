@@ -8,6 +8,7 @@ import { resolveConfigPath, resolveStateDir } from "./paths.js";
 type LogConfigUpdatedOptions = {
   path?: string;
   backupPath?: string | false;
+  backupLabel?: string;
   suffix?: string;
 };
 
@@ -30,7 +31,8 @@ export function formatConfigUpdatedMessage(
   if (backupPath && fs.existsSync(backupPath)) {
     // Only mention backups that were actually written; callers can pass `false` for flows that
     // intentionally skip backup creation.
-    lines.push(`  Backup: ${theme.muted(formatConfigFilePath(backupPath))}`);
+    const label = opts.backupLabel ? terminalText`${opts.backupLabel}` : "Backup";
+    lines.push(`  ${label}: ${theme.muted(formatConfigFilePath(backupPath))}`);
   }
   return lines.join("\n");
 }

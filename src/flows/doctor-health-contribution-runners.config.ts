@@ -64,7 +64,7 @@ export async function runWriteConfigHealth(
     await import("../config/config.js");
   const { collectChangedConfigPaths } = await import("../config/include-write-boundary.js");
   const { hashConfigRaw } = await import("../config/io.read-helpers.js");
-  const { resolveConfigIncludeWriteBoundary } = await import("../config/mutate.js");
+  const configMutation = await import("../config/mutate.js");
   const { isDeepStrictEqual } = await import("node:util");
   const { getDeferredPluginMigrationConfigFacts, preserveDeferredPluginMigrationConfig } =
     await import("../config/deferred-plugin-migration-config.js");
@@ -287,7 +287,7 @@ export async function runWriteConfigHealth(
       const resolveIncludeBoundary = (
         snapshot: Awaited<ReturnType<typeof readConfigFileSnapshot>>,
       ) =>
-        resolveConfigIncludeWriteBoundary({
+        configMutation.resolveConfigIncludeWriteBoundary({
           snapshot,
           nextConfig,
           persistCanonicalAgentRoster: configResultWritePending
@@ -531,8 +531,20 @@ export async function runWriteConfigHealth(
       ctx.configResultWriteCommitted = true;
     }
     delete ctx.configResult.providerRenames;
-    // logConfigUpdated already prints the `.bak` backup line when it exists.
-    logConfigUpdated(ctx.runtime);
+    const { includePath, backupPath } = committed[configMutation.configMutationWrittenFile] ?? {};
+    const originalBackup = await ctx.readOriginalConfigBackupPath?.(includePath);
+    logConfigUpdated(ctx.runtime, {
+      path: includePath
+        ? nodePath.join(nodePath.dirname(committed.path), includePath)
+        : committed.path,
+      ...(originalBackup
+        ? { backupPath: originalBackup }
+        : {
+            backupPath: backupPath ?? false,
+            backupLabel: "Previous config",
+            suffix: "(original backup unavailable)",
+          }),
+    });
     const preUpdateSnapshotPath = `${ctx.configPath}.pre-update`;
     if (updateDoctorRun && fs.existsSync(preUpdateSnapshotPath)) {
       ctx.runtime.log(

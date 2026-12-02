@@ -36,7 +36,15 @@ it.skipIf(process.platform === "win32").each([false, true])(
         expect(fs.statSync(directory).mode & 0o7777).toBe(0o700);
         expect(fs.statSync(store).mode & 0o7777).toBe(0o600);
         expect(fs.readFileSync(store, "utf8")).toBe("retained credential bytes");
-        return { findings: [], warnings: [] };
+        return {
+          findings: [],
+          warnings: [],
+          originalCapture: {
+            directory: stateDir,
+            manifestPath: path.join(stateDir, "manifest.json"),
+            manifestSha256: "0".repeat(64),
+          },
+        };
       });
     const hook = createDoctorOriginalCaptureHook({
       root: null,
@@ -46,7 +54,10 @@ it.skipIf(process.platform === "win32").each([false, true])(
     });
     try {
       const pending = scope.run(() =>
-        hook({ env: { OPENCLAW_STATE_DIR: stateDir }, signal: new AbortController().signal }),
+        hook.beforeStateMutation({
+          env: { OPENCLAW_STATE_DIR: stateDir },
+          signal: new AbortController().signal,
+        }),
       );
       // The hook awaits its dependencies; authority can change before the filesystem effect.
       if (revoked) {
@@ -61,6 +72,19 @@ it.skipIf(process.platform === "win32").each([false, true])(
       } else {
         await pending;
         expect(capture).toHaveBeenCalledOnce();
+        const verify = vi
+          .spyOn(
+            await import("../infra/update-recovery-backup-reader.js"),
+            "readVerifiedOriginalConfigPath",
+          )
+          .mockResolvedValue(undefined);
+        await Promise.all(
+          [undefined, "browser.json", undefined].map(hook.readOriginalConfigBackupPath),
+        );
+        expect(verify).toHaveBeenCalledTimes(2);
+        expect(verify.mock.calls.map(([, file]) => file)).toEqual(
+          expect.arrayContaining([undefined, "browser.json"]),
+        );
       }
     } finally {
       current = true;
